@@ -176,6 +176,54 @@ def build_reliability_panel(output_dir: Path) -> Path | None:
     return output_dir / "figures" / "fig09b_reliability.pdf"
 
 
+def build_pr_panel(output_dir: Path, seed: int = 11) -> Path | None:
+    """Precision-recall curves on the test period.
+
+    PR-AUC is a headline metric, so the curve belongs in the manuscript. It is
+    drawn here rather than reused from ``extra_paper_plots`` because that module
+    renders at 6.6in wide; included at panel width its labels would land near
+    4pt. Redrawn on the shared canvas, the point sizes reach the page unscaled.
+    """
+    from sklearn.metrics import average_precision_score, precision_recall_curve
+
+    pred_dir = output_dir / "predictions"
+    curves = []
+    for model in MODELS:
+        path = pred_dir / f"elliptic_temporal_v1_{model}_all_original_features_seed{seed}_predictions.csv"
+        if not path.exists():
+            return None
+        test = pd.read_csv(path).query("split == 'test'")
+        y = test["y_true"].to_numpy(dtype=int)
+        p = test["prob_illicit"].to_numpy(dtype=float)
+        precision, recall, _ = precision_recall_curve(y, p)
+        curves.append((model, recall, precision, float(average_precision_score(y, p)), float(y.mean())))
+
+    apply_inline_style()
+    fig, ax = _panel()
+    base_rate = curves[0][4]
+    ax.axhline(base_rate, color="0.45", linestyle=(0, (1, 2.5)), linewidth=1.0, zorder=1)
+    # Anchored at the left: every curve is well above the base rate there, so the
+    # label sits in empty space instead of over the tails, where they converge.
+    ax.annotate(
+        f"base rate {base_rate:.3f}", xy=(0.02, base_rate), xytext=(0, 3),
+        textcoords="offset points", ha="left", fontsize=5.6, color="0.35", zorder=5,
+    )
+    for model, recall, precision, ap, _ in curves:
+        ax.plot(
+            recall, precision, color=MODEL_COLORS[model], linewidth=1.25,
+            label=f"{MODEL_LABELS[model]} {ap:.3f}", zorder=3,
+        )
+    ax.set_xlabel("Recall")
+    ax.set_ylabel("Precision")
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1.45)  # band at the top reserved for the legend
+    ax.set_xticks([0.0, 0.25, 0.5, 0.75, 1.0])
+    ax.set_yticks([0.0, 0.25, 0.5, 0.75, 1.0])
+    ax.legend(loc="upper left", ncol=2, columnspacing=0.8, title="AP", title_fontsize=5.8, **LEGEND_KW)
+    save_figure(fig, output_dir / "figures", "fig11_precision_recall", tight=False)
+    return output_dir / "figures" / "fig11_precision_recall.pdf"
+
+
 # --------------------------------------------------------------------------
 # Explanation quality
 # --------------------------------------------------------------------------
@@ -271,6 +319,7 @@ def build_revision_plots(output_dir: str | Path = "outputs") -> dict[str, str]:
     builders = {
         "fig09a": build_threshold_panel,
         "fig09b": build_reliability_panel,
+        "fig11": build_pr_panel,
         "fig10a": build_coverage_panel,
         "fig10b": build_deletion_panel,
     }

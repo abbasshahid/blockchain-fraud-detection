@@ -28,6 +28,7 @@ PANELS = [
     "fig09b_reliability",
     "fig10a_evidence_coverage",
     "fig10b_deletion_curve",
+    "fig11_precision_recall",
 ]
 BORDER_PX = 2
 INK_THRESHOLD = 245
